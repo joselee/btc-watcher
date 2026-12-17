@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#000000" />
+  <title>BTC Live Watcher</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #eaeaea;
+      font-family: -apple-system, BlinkMacSystemFont, "Roboto", "Segoe UI", Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    #stage {
+      position: fixed;
+      top: 0;
+      left: 0;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 12px;
+      will-change: transform;
+    }
+
+    .header-label {
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: #666666;
+      margin-bottom: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .btc-badge {
+      display: inline-block;
+      color: #f7931a;
+      margin-right: 8px;
+      font-weight: 700;
+    }
+
+    /* Large Price Container */
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      font-size: 13vw;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    @media (orientation: landscape) {
+      .price-row {
+        font-size: 11vw;
+      }
+    }
+
+    @media (min-width: 1000px) {
+      .price-row {
+        font-size: 108px;
+      }
+    }
+
+    .currency {
+      font-size: 0.58em;
+      color: #777777;
+      margin-right: 0.08em;
+      align-self: flex-start;
+      margin-top: 0.14em;
+      font-weight: 500;
+    }
+
+    .digits-wrap {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .char-static {
+      display: inline-block;
+      line-height: 1;
+      height: 1em;
+      color: #eaeaea;
+      transition: color 0.55s ease;
+    }
+
+    /* Odometer digit slot */
+    .digit-slot {
+      position: relative;
+      display: inline-block;
+      overflow: hidden;
+      height: 1em;
+      line-height: 1;
+      width: 0.62em;
+      text-align: center;
+    }
+
+    .digit-reel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1), color 0.65s ease;
+      will-change: transform;
+    }
+
+    .digit-reel span {
+      display: block;
+      height: 1em;
+      line-height: 1;
+    }
+
+    /* Per-digit tick flash */
+    .digit-slot.flash-up .digit-reel {
+      color: #00e676;
+    }
+
+    .digit-slot.flash-down .digit-reel {
+      color: #ff5252;
+    }
+
+    /* Daily % Change Row */
+    .change-row {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 22px;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background-color: rgba(255, 255, 255, 0.04);
+      font-size: 5.5vw;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.4s ease, background-color 0.4s ease, transform 0.35s ease;
+    }
+
+    @media (orientation: landscape) {
+      .change-row {
+        font-size: 3.6vw;
+        margin-top: 18px;
+      }
+    }
+
+    @media (min-width: 1000px) {
+      .change-row {
+        font-size: 36px;
+      }
+    }
+
+    .change-row.up {
+      color: #00e676;
+      background-color: rgba(0, 230, 118, 0.08);
+    }
+
+    .change-row.down {
+      color: #ff5252;
+      background-color: rgba(255, 82, 82, 0.08);
+    }
+
+    .change-row.neutral {
+      color: #888888;
+    }
+
+    .arrow-icon {
+      display: inline-block;
+      width: 0.72em;
+      height: 0.72em;
+      margin-right: 0.32em;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      fill: currentColor;
+    }
+
+    .arrow-icon.bump-up {
+      transform: translateY(-4px);
+    }
+
+    .arrow-icon.bump-down {
+      transform: translateY(4px);
+    }
+
+    .change-label {
+      font-size: 0.48em;
+      color: #666666;
+      margin-left: 0.6em;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* Subtle status + dim controls in corners */
+    .status-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 18px;
+      display: flex;
+      align-items: center;
+      font-size: 12px;
+      color: #444444;
+      letter-spacing: 0.06em;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: #555555;
+      margin-right: 8px;
+      transition: background-color 0.3s ease;
+    }
+
+    .status-dot.live {
+      background-color: #00c853;
+      box-shadow: 0 0 8px rgba(0, 200, 83, 0.6);
+    }
+
+    .status-dot.connecting {
+      background-color: #ffb300;
+    }
+
+    .status-dot.error {
+      background-color: #ff5252;
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 10px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+    }
+
+    .ctrl-btn {
+      background: transparent;
+      border: 1px solid #222222;
+      color: #555555;
+      font-size: 11px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      margin-left: 8px;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+    }
+
+    .ctrl-btn:active {
+      color: #aaaaaa;
+      border-color: #444444;
+    }
+
+    /* Dim overlay for nighttime OLED viewing */
+    #dim-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #000000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="header-label">
+      <span class="btc-badge">&#8383;</span> BITCOIN &middot; USD
+    </div>
+
+    <div id="price-row" class="price-row">
+      <span class="currency">$</span>
+      <span id="digits-wrap" class="digits-wrap">
+        <span class="char-static">--</span>
+      </span>
+    </div>
+
+    <div id="change-row" class="change-row neutral">
+      <svg id="arrow-up" class="arrow-icon" viewBox="0 0 24 24" style="display:none;">
+        <path d="M12 4l8 14H4z"></path>
+      </svg>
+      <svg id="arrow-down" class="arrow-icon" viewBox="0 0 24 24" style="display:none;">
+        <path d="M12 20L4 6h16z"></path>
+      </svg>
+      <span id="change-text">--.--%</span>
+      <span class="change-label">24H</span>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span id="status-dot" class="status-dot connecting"></span>
+    <span id="status-text">Connecting...</span>
+  </div>
+
+  <div class="controls">
+    <button id="btn-dvd" class="ctrl-btn" type="button">DVD ON</button>
+    <button id="btn-rate" class="ctrl-btn" type="button">3S</button>
+    <button id="btn-dim" class="ctrl-btn" type="button">DIM</button>
+    <button id="btn-fs" class="ctrl-btn" type="button">FULL</button>
+  </div>
+
+  <div id="dim-overlay"></div>
+
+  <script>
+    (function () {
+      /* --- Configurable update intervals (ms; 0 = every tick) --- */
+      var RATE_OPTIONS = [
+        { label: "LIVE", ms: 0 },
+        { label: "1S",   ms: 1000 },
+        { label: "3S",   ms: 3000 },
+        { label: "5S",   ms: 5000 },
+        { label: "10S",  ms: 10000 },
+        { label: "30S",  ms: 30000 }
+      ];
+      var rateIdx = 2; // Default: 3S (3000ms)
+
+      try {
+        var savedRate = localStorage.getItem("btc_watcher_rate_idx");
+        if (savedRate !== null) {
+          var parsedIdx = parseInt(savedRate, 10);
+          if (parsedIdx >= 0 && parsedIdx < RATE_OPTIONS.length) {
+            rateIdx = parsedIdx;
+          }
+        }
+      } catch (e) {}
+
+      var stageEl = document.getElementById("stage");
+      var digitsWrapEl = document.getElementById("digits-wrap");
+      var changeRowEl = document.getElementById("change-row");
+      var changeTextEl = document.getElementById("change-text");
+      var arrowUpEl = document.getElementById("arrow-up");
+      var arrowDownEl = document.getElementById("arrow-down");
+      var statusDotEl = document.getElementById("status-dot");
+      var statusTextEl = document.getElementById("status-text");
+      var dimOverlayEl = document.getElementById("dim-overlay");
+      var btnDvd = document.getElementById("btn-dvd");
+      var btnRate = document.getElementById("btn-rate");
+      var btnDim = document.getElementById("btn-dim");
+      var btnFs = document.getElementById("btn-fs");
+
+      var lastDisplayedPrice = null;
+      var lastFormatted = "";
+      var slotNodes = [];
+      var arrowTimer = null;
+
+      /* Throttling state */
+      var pendingTick = null;
+      var throttleTimer = null;
+
+      /* --- Status helper --- */
+      function setStatus(state, text) {
+        statusDotEl.className = "status-dot " + state;
+        statusTextEl.textContent = text;
+      }
+
+      /* --- Format whole-dollar number like 95,432 (ES5-safe) --- */
+      function formatPrice(wholeNum) {
+        return String(wholeNum).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      }
+
+      /* --- Build a single 0-9 odometer reel slot --- */
+      function createDigitSlot(initialDigit) {
+        var slot = document.createElement("span");
+        slot.className = "digit-slot";
+
+        var reel = document.createElement("span");
+        reel.className = "digit-reel";
+
+        for (var i = 0; i <= 9; i++) {
+          var s = document.createElement("span");
+          s.textContent = String(i);
+          reel.appendChild(s);
+        }
+
+        var d = parseInt(initialDigit, 10) || 0;
+        reel.style.transform = "translate3d(0, -" + d + "em, 0)";
+        slot.appendChild(reel);
+
+        return {
+          type: "digit",
+          slot: slot,
+          reel: reel,
+          value: d,
+          flashTimer: null
+        };
+      }
+
+      function rebuildSlots(formatted) {
+        digitsWrapEl.innerHTML = "";
+        slotNodes = [];
+
+        for (var i = 0; i < formatted.length; i++) {
+          var ch = formatted.charAt(i);
+          if (ch >= "0" && ch <= "9") {
+            var node = createDigitSlot(ch);
+            digitsWrapEl.appendChild(node.slot);
+            slotNodes.push(node);
+          } else {
+            var staticEl = document.createElement("span");
+            staticEl.className = "char-static";
+            staticEl.textContent = ch;
+            digitsWrapEl.appendChild(staticEl);
+            slotNodes.push({ type: "static", el: staticEl, value: ch });
+          }
+        }
+      }
+
+      function flashSlot(node, direction) {
+        var cls = direction > 0 ? "flash-up" : "flash-down";
+        node.slot.classList.remove("flash-up", "flash-down");
+        if (node.flashTimer) {
+          clearTimeout(node.flashTimer);
+        }
+        node.slot.classList.add(cls);
+        node.flashTimer = setTimeout(function () {
+          node.slot.classList.remove("flash-up", "flash-down");
+        }, 700);
+      }
+
+      /* --- Update displayed price with odometer animation --- */
+      function renderTick(price, pct24h) {
+        if (isNaN(price) || price <= 0) return;
+
+        var wholePrice = Math.round(price);
+        var formatted = formatPrice(wholePrice);
+        var direction = 0;
+        if (lastDisplayedPrice !== null) {
+          if (wholePrice > lastDisplayedPrice) direction = 1;
+          else if (wholePrice < lastDisplayedPrice) direction = -1;
+        }
+
+        // Rebuild structure if digit count or comma positions changed
+        if (formatted.length !== lastFormatted.length || slotNodes.length === 0) {
+          rebuildSlots(formatted);
+        } else if (direction !== 0) {
+          for (var i = 0; i < formatted.length; i++) {
+            var ch = formatted.charAt(i);
+            var node = slotNodes[i];
+            if (node.type === "digit") {
+              var newDigit = parseInt(ch, 10);
+              if (newDigit !== node.value) {
+                node.value = newDigit;
+                node.reel.style.transform = "translate3d(0, -" + newDigit + "em, 0)";
+                flashSlot(node, direction);
+              }
+            }
+          }
+        }
+
+        lastDisplayedPrice = wholePrice;
+        lastFormatted = formatted;
+
+        // Update 24h % change
+        if (typeof pct24h === "number" && !isNaN(pct24h)) {
+          var isUp = pct24h >= 0;
+          var sign = isUp ? "+" : "";
+          changeTextEl.textContent = sign + pct24h.toFixed(2) + "%";
+
+          changeRowEl.className = "change-row " + (isUp ? "up" : "down");
+          arrowUpEl.style.display = isUp ? "inline-block" : "none";
+          arrowDownEl.style.display = isUp ? "none" : "inline-block";
+
+          // Subtle arrow bump when price ticks
+          if (direction !== 0) {
+            var activeArrow = isUp ? arrowUpEl : arrowDownEl;
+            activeArrow.classList.remove("bump-up", "bump-down");
+            if (arrowTimer) clearTimeout(arrowTimer);
+            activeArrow.classList.add(direction > 0 ? "bump-up" : "bump-down");
+            arrowTimer = setTimeout(function () {
+              activeArrow.classList.remove("bump-up", "bump-down");
+            }, 350);
+          }
+        }
+      }
+
+      /* --- Handle incoming tick according to selected interval --- */
+      function handleIncomingTick(price, pct24h) {
+        if (lastDisplayedPrice === null || RATE_OPTIONS[rateIdx].ms === 0) {
+          pendingTick = null;
+          renderTick(price, pct24h);
+        } else {
+          pendingTick = { price: price, pct: pct24h };
+        }
+      }
+
+      function applyRateInterval() {
+        var opt = RATE_OPTIONS[rateIdx];
+        btnRate.textContent = opt.label;
+        if (throttleTimer) {
+          clearInterval(throttleTimer);
+          throttleTimer = null;
+        }
+        if (opt.ms > 0) {
+          throttleTimer = setInterval(function () {
+            if (pendingTick) {
+              var t = pendingTick;
+              pendingTick = null;
+              renderTick(t.price, t.pct);
+            }
+          }, opt.ms);
+        } else if (pendingTick) {
+          var t = pendingTick;
+          pendingTick = null;
+          renderTick(t.price, t.pct);
+        }
+      }
+
+      btnRate.addEventListener("click", function (e) {
+        e.stopPropagation();
+        rateIdx = (rateIdx + 1) % RATE_OPTIONS.length;
+        try {
+          localStorage.setItem("btc_watcher_rate_idx", String(rateIdx));
+        } catch (err) {}
+        applyRateInterval();
+      });
+
+      /* --- Real-time WebSocket Feeds with Failover + Watchdog --- */
+      var ws = null;
+      var reconnectDelay = 2000;
+      var maxReconnectDelay = 30000;
+      var lastMessageTime = 0;
+      var providerIndex = 0; // 0 = Coinbase, 1 = Binance Vision
+      var connectTimeout = null;
+
+      function scheduleReconnect() {
+        if (connectTimeout) clearTimeout(connectTimeout);
+        setStatus("connecting", "Reconnecting...");
+        connectTimeout = setTimeout(function () {
+          providerIndex = (providerIndex + 1) % 2;
+          connectWebSocket();
+        }, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 1.5, maxReconnectDelay);
+      }
+
+      function connectWebSocket() {
+        if (ws) {
+          try { ws.close(); } catch (e) {}
+          ws = null;
+        }
+
+        var isCoinbase = providerIndex === 0;
+        var url = isCoinbase
+          ? "wss://ws-feed.exchange.coinbase.com"
+          : "wss://data-stream.binance.vision/ws/btcusdt@ticker";
+
+        setStatus("connecting", isCoinbase ? "Connecting (Coinbase)..." : "Connecting (Binance)...");
+
+        try {
+          ws = new WebSocket(url);
+        } catch (err) {
+          scheduleReconnect();
+          return;
+        }
+
+        var openGuard = setTimeout(function () {
+          if (ws && ws.readyState !== 1) {
+            try { ws.close(); } catch (e) {}
+          }
+        }, 7000);
+
+        ws.onopen = function () {
+          clearTimeout(openGuard);
+          reconnectDelay = 2000;
+          lastMessageTime = Date.now();
+          setStatus("live", isCoinbase ? "LIVE · COINBASE" : "LIVE · BINANCE");
+
+          if (isCoinbase) {
+            ws.send(JSON.stringify({
+              type: "subscribe",
+              product_ids: ["BTC-USD"],
+              channels: ["ticker"]
+            }));
+          }
+        };
+
+        ws.onmessage = function (evt) {
+          lastMessageTime = Date.now();
+          try {
+            var data = JSON.parse(evt.data);
+            if (isCoinbase) {
+              if (data.type === "ticker" && data.price) {
+                var p = parseFloat(data.price);
+                var open24 = parseFloat(data.open_24h);
+                var pct = open24 > 0 ? ((p - open24) / open24) * 100 : null;
+                handleIncomingTick(p, pct);
+              }
+            } else {
+              if (data.c) {
+                var bp = parseFloat(data.c);
+                var bpct = parseFloat(data.P);
+                handleIncomingTick(bp, bpct);
+              }
+            }
+          } catch (e) {}
+        };
+
+        ws.onerror = function () {
+          clearTimeout(openGuard);
+          setStatus("error", "Feed error");
+        };
+
+        ws.onclose = function () {
+          clearTimeout(openGuard);
+          scheduleReconnect();
+        };
+      }
+
+      // Watchdog: if stream goes silent for 25s (e.g. Wi-Fi sleep/drop), reconnect
+      setInterval(function () {
+        if (ws && ws.readyState === 1 && lastMessageTime > 0) {
+          if (Date.now() - lastMessageTime > 25000) {
+            try { ws.close(); } catch (e) {}
+          }
+        }
+      }, 10000);
+
+      /* --- DVD Screensaver Bounce (also provides continuous OLED burn-in protection) --- */
+      var DVD_SPEED = 42; // pixels per second
+      var EDGE_MARGIN = 16;
+      var BOTTOM_MARGIN = 44; // keep clear of bottom status/controls
+      var dvdEnabled = true;
+      var posX = 0;
+      var posY = 0;
+      var velX = DVD_SPEED * (Math.random() < 0.5 ? 1 : -1);
+      var velY = DVD_SPEED * 0.82 * (Math.random() < 0.5 ? 1 : -1);
+      var lastFrameTime = null;
+      var dvdInitialized = false;
+
+      function getBounds() {
+        var w = stageEl.offsetWidth || 0;
+        var h = stageEl.offsetHeight || 0;
+        var maxX = Math.max(EDGE_MARGIN, window.innerWidth - w - EDGE_MARGIN);
+        var maxY = Math.max(EDGE_MARGIN, window.innerHeight - h - BOTTOM_MARGIN);
+        return { w: w, h: h, maxX: maxX, maxY: maxY };
+      }
+
+      function applyStagePos() {
+        stageEl.style.transform = "translate3d(" + posX.toFixed(2) + "px, " + posY.toFixed(2) + "px, 0)";
+      }
+
+      function centerStage() {
+        var b = getBounds();
+        posX = Math.max(EDGE_MARGIN, (window.innerWidth - b.w) / 2);
+        posY = Math.max(EDGE_MARGIN, (window.innerHeight - b.h) / 2);
+        applyStagePos();
+      }
+
+      function stepDvd(timestamp) {
+        if (!dvdInitialized) {
+          centerStage();
+          dvdInitialized = true;
+        }
+
+        if (dvdEnabled) {
+          if (lastFrameTime === null) {
+            lastFrameTime = timestamp;
+          }
+          var dt = (timestamp - lastFrameTime) / 1000;
+          lastFrameTime = timestamp;
+          if (dt > 0.1) dt = 0.1; // prevent jumps after tab switch
+
+          var b = getBounds();
+          posX += velX * dt;
+          posY += velY * dt;
+
+          if (posX <= EDGE_MARGIN) {
+            posX = EDGE_MARGIN;
+            velX = Math.abs(velX);
+          } else if (posX >= b.maxX) {
+            posX = b.maxX;
+            velX = -Math.abs(velX);
+          }
+
+          if (posY <= EDGE_MARGIN) {
+            posY = EDGE_MARGIN;
+            velY = Math.abs(velY);
+          } else if (posY >= b.maxY) {
+            posY = b.maxY;
+            velY = -Math.abs(velY);
+          }
+
+          applyStagePos();
+        } else {
+          lastFrameTime = null;
+        }
+
+        window.requestAnimationFrame(stepDvd);
+      }
+
+      window.addEventListener("resize", function () {
+        if (!dvdEnabled) {
+          centerStage();
+        } else {
+          var b = getBounds();
+          if (posX > b.maxX) posX = b.maxX;
+          if (posY > b.maxY) posY = b.maxY;
+          if (posX < EDGE_MARGIN) posX = EDGE_MARGIN;
+          if (posY < EDGE_MARGIN) posY = EDGE_MARGIN;
+          applyStagePos();
+        }
+      });
+
+      btnDvd.addEventListener("click", function (e) {
+        e.stopPropagation();
+        dvdEnabled = !dvdEnabled;
+        btnDvd.textContent = dvdEnabled ? "DVD ON" : "DVD OFF";
+        if (!dvdEnabled) {
+          centerStage();
+        } else {
+          lastFrameTime = null;
+        }
+      });
+
+      /* --- Dimming toggle (0%, 40%, 68% black overlay) --- */
+      var dimLevels = [0, 0.4, 0.68];
+      var dimIdx = 0;
+      btnDim.addEventListener("click", function (e) {
+        e.stopPropagation();
+        dimIdx = (dimIdx + 1) % dimLevels.length;
+        dimOverlayEl.style.opacity = String(dimLevels[dimIdx]);
+        btnDim.textContent = dimIdx === 0 ? "DIM" : (dimIdx === 1 ? "DIM 1" : "DIM 2");
+      });
+
+      /* --- Fullscreen toggle --- */
+      function toggleFullscreen() {
+        var doc = document;
+        var el = doc.documentElement;
+        if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+          if (el.requestFullscreen) el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+          if (doc.exitFullscreen) doc.exitFullscreen();
+          else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+        }
+      }
+
+      btnFs.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleFullscreen();
+      });
+
+      /* --- Screen Wake Lock API (when supported) --- */
+      function requestWakeLock() {
+        if (navigator.wakeLock && navigator.wakeLock.request) {
+          navigator.wakeLock.request("screen").catch(function () {});
+        }
+      }
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") {
+          requestWakeLock();
+        }
+      });
+
+      applyRateInterval();
+      requestWakeLock();
+      connectWebSocket();
+      window.requestAnimationFrame(stepDvd);
+    })();
+  </script>
+</body>
+</html>
