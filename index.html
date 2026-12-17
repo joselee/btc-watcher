@@ -637,6 +637,16 @@
       var EDGE_MARGIN = 16;
       var BOTTOM_MARGIN = 44; // keep clear of bottom status/controls
       var dvdEnabled = true;
+
+      try {
+        var savedDvd = localStorage.getItem("btc_watcher_dvd");
+        if (savedDvd === "0" || savedDvd === "false") {
+          dvdEnabled = false;
+        } else if (savedDvd === "1" || savedDvd === "true") {
+          dvdEnabled = true;
+        }
+      } catch (e) {}
+
       var posX = 0;
       var posY = 0;
       var velX = DVD_SPEED * (Math.random() < 0.5 ? 1 : -1);
@@ -661,6 +671,15 @@
         posX = Math.max(EDGE_MARGIN, (window.innerWidth - b.w) / 2);
         posY = Math.max(EDGE_MARGIN, (window.innerHeight - b.h) / 2);
         applyStagePos();
+      }
+
+      function applyDvdState() {
+        btnDvd.textContent = dvdEnabled ? "DVD ON" : "DVD OFF";
+        if (!dvdEnabled) {
+          centerStage();
+        } else {
+          lastFrameTime = null;
+        }
       }
 
       function stepDvd(timestamp) {
@@ -700,6 +719,7 @@
           applyStagePos();
         } else {
           lastFrameTime = null;
+          centerStage();
         }
 
         window.requestAnimationFrame(stepDvd);
@@ -721,25 +741,41 @@
       btnDvd.addEventListener("click", function (e) {
         e.stopPropagation();
         dvdEnabled = !dvdEnabled;
-        btnDvd.textContent = dvdEnabled ? "DVD ON" : "DVD OFF";
-        if (!dvdEnabled) {
-          centerStage();
-        } else {
-          lastFrameTime = null;
-        }
+        try {
+          localStorage.setItem("btc_watcher_dvd", dvdEnabled ? "1" : "0");
+        } catch (err) {}
+        applyDvdState();
       });
 
       /* --- Dimming toggle (0%, 40%, 68% black overlay) --- */
       var dimLevels = [0, 0.4, 0.68];
       var dimIdx = 0;
+
+      try {
+        var savedDim = localStorage.getItem("btc_watcher_dim_idx");
+        if (savedDim !== null) {
+          var parsedDim = parseInt(savedDim, 10);
+          if (parsedDim >= 0 && parsedDim < dimLevels.length) {
+            dimIdx = parsedDim;
+          }
+        }
+      } catch (e) {}
+
+      function applyDimState() {
+        dimOverlayEl.style.opacity = String(dimLevels[dimIdx]);
+        btnDim.textContent = dimIdx === 0 ? "DIM" : (dimIdx === 1 ? "DIM 1" : "DIM 2");
+      }
+
       btnDim.addEventListener("click", function (e) {
         e.stopPropagation();
         dimIdx = (dimIdx + 1) % dimLevels.length;
-        dimOverlayEl.style.opacity = String(dimLevels[dimIdx]);
-        btnDim.textContent = dimIdx === 0 ? "DIM" : (dimIdx === 1 ? "DIM 1" : "DIM 2");
+        try {
+          localStorage.setItem("btc_watcher_dim_idx", String(dimIdx));
+        } catch (err) {}
+        applyDimState();
       });
 
-      /* --- Fullscreen toggle --- */
+      /* --- Fullscreen toggle (not persisted) --- */
       function toggleFullscreen() {
         var doc = document;
         var el = doc.documentElement;
@@ -770,6 +806,8 @@
       });
 
       applyRateInterval();
+      applyDvdState();
+      applyDimState();
       requestWakeLock();
       connectWebSocket();
       window.requestAnimationFrame(stepDvd);
